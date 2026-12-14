@@ -1,0 +1,13 @@
+# Constraints for host pip runs (see HOST_PYTHON3_PIP_CONSTRAINTS in python3-host.mk).
+#
+# pip resolves the build requirements of every sdist it installs in a freshly
+# created isolated build environment, and without a constraint it picks the
+# newest setuptools available on PyPI.  setuptools 82.0.0 dropped the
+# pkg_resources module, but many older sdists (e.g. setuptools-scm 6.0.1 which
+# jsonschema 3.2.0 needs) still import pkg_resources from their build backend,
+# which then fails with:
+#
+#   ModuleNotFoundError: No module named 'pkg_resources'
+#
+# Keep the build environment on a setuptools release that still ships it.
+setuptools<81

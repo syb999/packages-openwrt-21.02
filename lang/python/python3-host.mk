@@ -93,6 +93,11 @@ HOST_PYTHON3_PIP:=$(STAGING_DIR_HOSTPKG)/bin/pip$(PYTHON3_VERSION)
 
 HOST_PYTHON3_PIP_CACHE_DIR:=$(DL_DIR)/pip-cache
 
+# Constraint file applied to every host pip run.  It also reaches the isolated
+# build environment pip creates for PEP 517/setup.py sdists, which would
+# otherwise install the latest setuptools from PyPI.
+HOST_PYTHON3_PIP_CONSTRAINTS:=$(abspath $(python3_mk_path)pip-constraints.txt)
+
 define SetupPyShim
 	if [ -f $(1)/pyproject.toml ] && [ ! -f $(1)/setup.py ] ; then \
 		$(CP) $(python3_mk_path)setup.py.shim $(1)setup.py ; \
@@ -104,6 +109,7 @@ endef
 define HostPython3/PipInstall
 	$(call locked, \
 		$(HOST_PYTHON3_VARS) \
+		PIP_CONSTRAINT="$(HOST_PYTHON3_PIP_CONSTRAINTS)" \
 		$(HOST_PYTHON3_PIP) \
 			--cache-dir "$(HOST_PYTHON3_PIP_CACHE_DIR)" \
 			--disable-pip-version-check \
