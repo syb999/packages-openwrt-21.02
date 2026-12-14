@@ -197,6 +197,18 @@ define Build/Configure
 			$(PKG_BUILD_DIR)/config.gypi
 	@grep -n "host_cxx_is_biarch" $(PKG_BUILD_DIR)/config.gypi || \
 		echo "WARN: host_cxx_is_biarch 没写进 config.gypi，host 工具可能还会被加 -m32"
+	# config.gypi 刚被改过，比 out/Makefile 新；直接 make 时会由 Makefile 规则
+	# 重新跑 gyp，但那时环境里没有 GYP_CROSSCOMPILE/CC_host，gyp 会把 host
+	# 工具（icupkg/genccode/...）按 target 工具集编译，运行时就会
+	# "Exec format error"。这里用交叉编译环境把 out/Makefile 重新生成好，
+	# 使其比 config.gypi 新，后续 make 就不再触发错误的重生成。
+	cd $(PKG_BUILD_DIR) && \
+		GYP_CROSSCOMPILE=1 \
+		CC="$(TARGET_CC) $(TARGET_OPTIMIZATION)" \
+		CXX="$(TARGET_CXX) $(TARGET_OPTIMIZATION)" \
+		CC_host="$(HOSTCC) $(FORCE_32BIT)" \
+		CXX_host="$(HOSTCXX) $(FORCE_32BIT)" \
+		$(STAGING_DIR_HOST)/bin/python3 tools/gyp_node.py -f make
 endef
 
 define Build/InstallDev
