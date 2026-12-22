@@ -149,8 +149,39 @@ ucidel() {
 	reload_config
 }
 
+
+fs_type_of() {
+	local p mp fstype fst="" best_len=0
+	p="$(readlink -f "$1" 2>/dev/null)" || p="$1"
+	[ -n "${p}" ] || p="$1"
+	while [ ! -e "${p}" ]; do
+		p="$(dirname "${p}")"
+		[ "${p}" = "/" ] && break
+	done
+	case "${p}" in
+		*/) ;;
+		*) p="${p}/" ;;
+	esac
+	while read -r dev mp fstype rest; do
+		mp="$(printf '%s' "${mp}" | sed 's/\\040/ /g')"
+		case "${mp}" in
+			*/) ;;
+			*) mp="${mp}/" ;;
+		esac
+		case "${p}" in
+			"${mp}"*)
+				if [ "${#mp}" -gt "${best_len}" ]; then
+					best_len="${#mp}"
+					fst="${fstype}"
+				fi
+				;;
+		esac
+	done < /proc/mounts
+	echo "${fst}"
+}
+
 process_config() {
-	local alt_config_file data_root log_level iptables bip
+	local alt_config_file data_root log_level iptables bip storage_driver
 
 	[ -f /etc/config/dockerd ] || {
 		# Use the daemon default configuration
@@ -172,6 +203,18 @@ process_config() {
 	config_get data_root globals data_root "/opt/docker/"
 	config_get log_level globals log_level "warn"
 	config_get_bool iptables globals iptables "1"
+	config_get storage_driver globals storage_driver ""
+
+	# /opt/docker/ lives on the rootfs overlay on this device.  overlayfs
+	# cannot be used as the upperdir of another overlay, so dockerd's
+	# default overlay2 probe prints "filesystem on ... not supported as
+	# upperdir" and falls back to vfs anyway.  Pick vfs up front (unless the
+	# user configured a storage driver or mounted a real filesystem there).
+	[ -n "${storage_driver}" ] || {
+		case "$(fs_type_of "${data_root}")" in
+			overlay|overlayfs) storage_driver="vfs" ;;
+		esac
+	}
 
 	# Don't add these options by default
 	# omission == docker defaults
@@ -189,6 +232,7 @@ process_config() {
 	json_add_string "data-root" "${data_root}"
 	json_add_string "log-level" "${log_level}"
 	json_add_boolean "iptables" "${iptables}"
+	[ -z "${storage_driver}" ] || json_add_string "storage-driver" "${storage_driver}"
 	[ -z "${bip}" ] || json_add_string "bip" "${bip}"
 	[ -z "${registry_mirrors}" ] || json_add_array "registry-mirrors"
 	[ -z "${registry_mirrors}" ] || config_list_foreach globals registry_mirrors json_add_array_string
